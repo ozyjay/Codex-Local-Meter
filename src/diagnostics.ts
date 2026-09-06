@@ -35,6 +35,13 @@ export async function showDiagnostics(
     lines.push('');
 
     lines.push('RATE LIMITS');
+    lines.push(`  Source: ${summary.rateLimitSource ?? 'not available'}`);
+    if (summary.rateLimitsObservedAt !== undefined) {
+        lines.push(`  Observed: ${summary.rateLimitsObservedAt.toLocaleString()}`);
+    }
+    if (summary.liveTelemetryError !== undefined) {
+        lines.push(`  Live read: unavailable — ${summary.liveTelemetryError}`);
+    }
     appendRateLimit(lines, 'Primary', summary.rateLimits.primary);
     appendRateLimit(lines, 'Secondary', summary.rateLimits.secondary);
     lines.push('');
@@ -66,8 +73,9 @@ export async function showDiagnostics(
     lines.push('');
 
     lines.push('PRIVACY');
-    lines.push('  Network calls  : none');
-    lines.push('  Telemetry      : none');
+    lines.push(`  Account reads  : ${summary.liveTelemetryEnabled ? 'enabled (rate-limit metadata)' : 'disabled'}`);
+    lines.push('  Model requests : none');
+    lines.push('  Analytics      : none');
     lines.push('  File writes    : none (read-only)');
     lines.push('  Content shown  : paths, counts, timestamps only');
     lines.push('');

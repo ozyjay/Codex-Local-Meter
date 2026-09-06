@@ -9,6 +9,7 @@ import {
 const baseSettings: Settings = {
     codexPath: '/fake/.codex',
     refreshIntervalSeconds: 300,
+    liveAccountTelemetry: false,
     showPrimaryUsage: true,
     showSecondaryUsage: true,
     warningThresholdPercent: 70,

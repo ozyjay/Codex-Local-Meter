@@ -97,6 +97,43 @@ suite('statusBarTooltipArt - buildTooltipDashboardDataUri()', () => {
         assert.ok(!svg.includes('>Primary<'));
         assert.ok(!svg.includes('>Secondary<'));
     });
+
+    test('discloses live account metadata without implying a model request', () => {
+        const svg = decodeDataUri(buildTooltipDashboardDataUri(summary({
+            liveTelemetryEnabled: true,
+            rateLimitSource: 'live',
+        }), { warningThresholdPercent: 70, dangerThresholdPercent: 90 }));
+
+        assert.ok(svg.includes('Live account metadata'));
+        assert.ok(svg.includes('No model requests'));
+        assert.ok(!svg.includes('Local only'));
+    });
+
+    test('makes a failed live read explicit when local data is shown', () => {
+        const svg = decodeDataUri(buildTooltipDashboardDataUri(summary({
+            rateLimits: { primary: { usedPercent: 12 } },
+            rateLimitSource: 'local',
+            liveTelemetryEnabled: true,
+            liveTelemetryError: 'unavailable',
+        }), { warningThresholdPercent: 70, dangerThresholdPercent: 90 }));
+
+        assert.ok(svg.includes('Live read unavailable'));
+        assert.ok(svg.includes('Showing local data'));
+    });
+
+    test('shows local token pace and comparison period', () => {
+        const svg = decodeDataUri(buildTooltipDashboardDataUri(summary({
+            activityRate: {
+                unit: 'tokens',
+                windowMinutes: 15,
+                currentPerMinute: 8_200,
+                previousPerMinute: 7_000,
+            },
+        }), { warningThresholdPercent: 70, dangerThresholdPercent: 90 }));
+
+        assert.ok(svg.includes('Pace 8.2k tokens/min'));
+        assert.ok(svg.includes('+17% vs previous 15 min'));
+    });
 });
 
 suite('statusBarTooltipArt - formatDurationLabel()', () => {

@@ -1,7 +1,7 @@
 {
   "name": "codex-local-meter",
   "displayName": "Codex Local Meter",
-  "description": "Local-only Codex usage estimates in the VS Code status bar from your local ~/.codex session files.",
+  "description": "Local-first Codex usage estimates in the VS Code status bar, with optional live account rate limits.",
   "version": "0.3.14",
   "publisher": "CrunchyCodes",
   "license": "MIT",
@@ -86,6 +86,11 @@
           "minimum": 30,
           "description": "How often to re-read Codex files (seconds). Minimum 30."
         },
+        "codexLocalMeter.liveAccountTelemetry": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Fetch current Codex account rate limits through the local Codex App Server at startup and refresh. This makes an authenticated metadata request, but does not start a model turn or send session content."
+        },
         "codexLocalMeter.showPrimaryUsage": {
           "type": "boolean",
           "default": true,
@@ -132,7 +137,7 @@
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "unit-test": "mocha out/test/suite/usageCalculator.test.js out/test/suite/codexReader.test.js out/test/suite/statusBarText.test.js out/test/suite/statusBarTooltipArt.test.js out/test/suite/statusBarColors.test.js out/test/suite/iconAssets.test.js out/test/suite/refreshScheduler.test.js out/test/suite/runTests.test.js --timeout 10000 --ui tdd",
+    "unit-test": "mocha out/test/suite/usageCalculator.test.js out/test/suite/codexReader.test.js out/test/suite/liveTelemetry.test.js out/test/suite/statusBarText.test.js out/test/suite/statusBarTooltipArt.test.js out/test/suite/statusBarColors.test.js out/test/suite/iconAssets.test.js out/test/suite/refreshScheduler.test.js out/test/suite/runTests.test.js --timeout 10000 --ui tdd",
     "test": "node ./scripts/runIsolatedExtensionTests.js",
     "lint": "eslint src --ext ts",
     "package:vsix": "pwsh -NoProfile -ExecutionPolicy Bypass -File ./scripts/RebuildVsix.ps1",

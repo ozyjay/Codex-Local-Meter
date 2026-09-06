@@ -7,6 +7,7 @@ import { StatusBarManager } from './statusBar';
 import { DetailsPanel } from './detailsPanel';
 import { showDiagnostics } from './diagnostics';
 import { createRefreshDebouncer, createRefreshScheduler } from './refreshScheduler';
+import { readLiveRateLimits } from './liveTelemetry';
 
 const FILE_WATCH_REFRESH_DELAY_MS = 1_000;
 
@@ -22,7 +23,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     async function refresh(): Promise<UsageSummary> {
         const settings = getSettings();
         const { events, parseErrors } = await readEvents(settings.codexPath);
-        const summary = calculate(events, settings.codexPath, parseErrors);
+        let summary = calculate(events, settings.codexPath, parseErrors);
+        summary.liveTelemetryEnabled = settings.liveAccountTelemetry;
+        if (settings.liveAccountTelemetry) {
+            try {
+                const version = String(context.extension.packageJSON['version'] ?? 'unknown');
+                const live = await readLiveRateLimits(version);
+                summary = {
+                    ...summary,
+                    rateLimits: live.rateLimits,
+                    rateLimitSource: 'live',
+                    rateLimitsObservedAt: live.observedAt,
+                };
+            } catch (error) {
+                summary.liveTelemetryError = error instanceof Error
+                    ? error.message
+                    : 'Live Codex account telemetry is unavailable.';
+            }
+        }
         statusBar.update(summary, settings);
         if (detailsPanel.isOpen()) {
             detailsPanel.update(summary, context.extensionUri);

@@ -1,6 +1,6 @@
 # Codex Local Meter
 
-Codex Local Meter shows a compact, local-only estimate of Codex CLI usage in the VS Code status bar. It reads local Codex session files from `~/.codex`, derives usage metadata, and keeps all data on your machine.
+Codex Local Meter shows a compact, local-first estimate of Codex CLI usage in the VS Code status bar. By default, it reads local Codex session files from `~/.codex`, derives usage metadata, and keeps all data on your machine.
 
 This extension is designed for people who want a quick view of recent Codex activity without sending session data anywhere.
 
@@ -8,21 +8,29 @@ This extension is designed for people who want a quick view of recent Codex acti
 
 - Status bar indicator for recent Codex usage.
 - Compact tooltip showing the available primary and secondary rate limits from local Codex data.
+- Local 15-minute token pace with change from the preceding 15 minutes.
 - Details panel with usage estimates, detected models, session counts, source path, and parse issues.
 - Diagnostics command for checking whether the extension can find and read local Codex files.
 - Configurable Codex folder path, refresh interval, display mode, and warning thresholds.
-- Local-only by design: no network calls, no telemetry, and no writes to Codex files.
+- Local-only by default, with optional live account rate-limit reads through Codex App Server.
+- No model requests, analytics, or writes to Codex files.
 
 ## Privacy
 
-Codex Local Meter only reads local files and only displays derived metadata.
+Codex Local Meter only displays derived metadata. Live account telemetry is disabled by default.
 
 | The extension does | The extension does not |
 | --- | --- |
-| Read `sessions/**/*.jsonl` under your Codex folder | Upload or transmit data |
+| Read `sessions/**/*.jsonl` under your Codex folder | Upload or transmit session data |
 | Show counts, percentages, timestamps, models, paths, and parse-error counts | Show prompts, responses, code snippets, or tool output |
-| Watch for local session-file changes | Modify, delete, or normalize Codex files |
+| Watch for local session-file changes | Modify, delete, or normalise Codex files |
 | Estimate usage when exact values are unavailable | Claim estimates are official billing or quota numbers |
+
+When `liveAccountTelemetry` is enabled, the extension starts the locally installed
+Codex App Server and requests current account rate-limit metadata at startup and
+on refresh. This may contact Codex services using the user's existing Codex
+authentication. It does not start a thread or model turn, and it does not send
+session content. If the live read fails, the extension falls back to local data.
 
 ## Status Bar
 
@@ -43,7 +51,7 @@ The status bar text changes color when usage reaches the configured warning or d
 
 ### Hover Tooltip
 
-The status bar tooltip shows a rate-limit card only when Codex reports that limit locally. For example, if only Primary is available, it shows only the Primary card. The card shows the duration Codex reported, such as **5-hour limit**, **Weekly limit**, or a generic duration for unfamiliar values.
+The status bar tooltip shows a rate-limit card only when Codex reports that limit locally or through an enabled live account read. For example, if only Primary is available, it shows only the Primary card. The card shows the duration Codex reported, such as **5-hour limit**, **Weekly limit**, or a generic duration for unfamiliar values.
 
 When neither rate limit is available, the tooltip shows one compact unavailable state and links to the details panel, where local token or message-count activity can still be viewed. The secondary tooltip card also respects the `showSecondaryUsage` setting.
 
@@ -61,6 +69,7 @@ The panel shows:
 - Codex folder path being read.
 - Whether token counts or rate-limit data were found.
 - Reset timing when local Codex rate-limit data includes it.
+- Local token pace and its change from the preceding 15-minute period.
 - Non-fatal parse issues.
 
 The panel uses static HTML and CSS only. It does not run scripts or load external resources.
@@ -83,6 +92,7 @@ All settings are under `codexLocalMeter.*`.
 | --- | --- | --- |
 | `codexPath` | `""` | Override the Codex data directory. Empty means `~/.codex`. |
 | `refreshIntervalSeconds` | `300` | How often to re-read local Codex files. Minimum 30 seconds. |
+| `liveAccountTelemetry` | `false` | Fetch current account rate limits through Codex App Server without starting a model turn. |
 | `showPrimaryUsage` | `true` | Show available Primary usage in the status bar. |
 | `showSecondaryUsage` | `true` | Show available Secondary usage in the tooltip and status bar. |
 | `showFiveHourUsage` | `true` | Deprecated alias for `showPrimaryUsage`; existing explicit values remain effective while the replacement is unset. |
@@ -99,7 +109,9 @@ Token and message counts are separate local activity estimates over fixed 5-hour
 
 The extension supports the available primary limit without assuming it is always present. Unavailable rate-limit cards are omitted from the hover tooltip.
 
-These numbers are best-effort local estimates. They are not official billing records, account quota records, or service-side usage statements.
+Local token and message counts are best-effort estimates. Live rate-limit values,
+when enabled and available, are current account metadata returned through Codex
+App Server; they are not billing records.
 
 ## Troubleshooting
 

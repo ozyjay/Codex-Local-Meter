@@ -1,6 +1,13 @@
 import * as assert from 'assert';
 import { RawEvent } from '../../codexReader';
-import { calculate, formatRelativeFuture, formatRelativeTime, formatTokens } from '../../usageCalculator';
+import {
+    calculate,
+    formatActivityRate,
+    formatActivityRateChange,
+    formatRelativeFuture,
+    formatRelativeTime,
+    formatTokens,
+} from '../../usageCalculator';
 
 function makeEvent(overrides: Partial<RawEvent> & { minsAgo: number }): RawEvent {
     const { minsAgo, ...rest } = overrides;
@@ -42,6 +49,32 @@ suite('usageCalculator — calculate()', () => {
         assert.strictEqual(result.sevenDayMessages, 5);
     });
 
+    test('calculates local token pace against the preceding interval', () => {
+        const result = calculate([
+            makeEvent({ minsAgo: 5, inputTokens: 600, outputTokens: 300 }),
+            makeEvent({ minsAgo: 20, inputTokens: 200, outputTokens: 100 }),
+        ], '/fake', []);
+
+        assert.deepStrictEqual(result.activityRate, {
+            unit: 'tokens',
+            windowMinutes: 15,
+            currentPerMinute: 60,
+            previousPerMinute: 20,
+        });
+        assert.strictEqual(formatActivityRate(result.activityRate), '60 tokens/min');
+        assert.strictEqual(formatActivityRateChange(result.activityRate), '+200% vs previous 15 min');
+    });
+
+    test('uses an estimated message pace when token counts are unavailable', () => {
+        const result = calculate([
+            makeEvent({ minsAgo: 5, messageCount: 3 }),
+            makeEvent({ minsAgo: 20, messageCount: 6 }),
+        ], '/fake', []);
+
+        assert.strictEqual(formatActivityRate(result.activityRate), '~0.2 messages/min');
+        assert.strictEqual(formatActivityRateChange(result.activityRate), '-50% vs previous 15 min');
+    });
+
     test('preserves conventional Primary and Secondary limits without using duration as identity', () => {
         const primaryReset = new Date(Date.now() + 4 * 60 * 60_000);
         const secondaryReset = new Date(Date.now() + 6 * 24 * 60 * 60_000);
@@ -59,6 +92,8 @@ suite('usageCalculator — calculate()', () => {
         assert.strictEqual(result.rateLimits.primary?.windowMinutes, 300);
         assert.strictEqual(result.rateLimits.secondary?.usedPercent, 42);
         assert.strictEqual(result.rateLimits.secondary?.windowMinutes, 10_080);
+        assert.strictEqual(result.rateLimitSource, 'local');
+        assert.ok(result.rateLimitsObservedAt instanceof Date);
     });
 
     test('keeps a Primary-only weekly limit as Primary', () => {
@@ -152,5 +187,14 @@ suite('usageCalculator — format helpers', () => {
         assert.strictEqual(formatRelativeTime(undefined), 'never');
         assert.strictEqual(formatRelativeTime(new Date(Date.now() - 30_000)), 'just now');
         assert.strictEqual(formatRelativeTime(new Date(Date.now() - 5 * 60_000)), '5 min ago');
+    });
+
+    test('formats activity starting from an idle comparison period', () => {
+        assert.strictEqual(formatActivityRateChange({
+            unit: 'tokens',
+            windowMinutes: 15,
+            currentPerMinute: 12,
+            previousPerMinute: 0,
+        }), 'New activity vs previous 15 min');
     });
 });

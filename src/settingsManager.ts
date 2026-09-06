@@ -5,6 +5,7 @@ import * as vscode from 'vscode';
 export interface Settings {
     codexPath: string;
     refreshIntervalSeconds: number;
+    liveAccountTelemetry: boolean;
     showPrimaryUsage: boolean;
     showSecondaryUsage: boolean;
     warningThresholdPercent: number;
@@ -28,6 +29,7 @@ export function getSettings(): Settings {
     return {
         codexPath,
         refreshIntervalSeconds: Math.max(30, cfg.get<number>('refreshIntervalSeconds', 300)),
+        liveAccountTelemetry: cfg.get<boolean>('liveAccountTelemetry', false),
         showPrimaryUsage: resolveBooleanSetting(cfg, 'showPrimaryUsage', 'showFiveHourUsage', true),
         showSecondaryUsage: resolveBooleanSetting(cfg, 'showSecondaryUsage', 'showWeeklyUsage', true),
         warningThresholdPercent,

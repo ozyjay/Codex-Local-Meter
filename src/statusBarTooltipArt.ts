@@ -1,5 +1,11 @@
 import { RateLimitWindow } from './codexReader';
-import { UsageSummary, formatPercent, formatRelativeTime } from './usageCalculator';
+import {
+    UsageSummary,
+    formatActivityRate,
+    formatActivityRateChange,
+    formatPercent,
+    formatRelativeTime,
+} from './usageCalculator';
 
 export interface TooltipOptions {
     warningThresholdPercent: number;
@@ -47,22 +53,29 @@ export function buildTooltipDashboardDataUri(
         ? rings.length * (panelHeight + panelGap)
         : 76;
     const footerY = panelStartY + contentHeight + 4;
-    const height = footerY + 66;
+    const height = footerY + 82;
     const state = usageState(rings, options);
     const pathText = `Folder ${truncateMiddle(summary.codexPath, 44)}`;
     const activityText = formatRelativeTime(summary.lastActivity);
+    const rateText = formatActivityRate(summary.activityRate);
+    const rateChangeText = formatActivityRateChange(summary.activityRate);
     const content = rings.length > 0
         ? rings
             .map((ring, index) => panel(22, panelStartY + index * (panelHeight + panelGap), ring))
             .join('')
         : emptyState(22, panelStartY);
 
+    const privacyText = summary.rateLimitSource === 'live'
+        ? 'Live account metadata · No model requests'
+        : summary.liveTelemetryEnabled && summary.liveTelemetryError !== undefined
+        ? 'Live read unavailable · Showing local data'
+        : 'Local only · No session content leaves your device';
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="${height}" viewBox="0 0 420 ${height}" role="img" aria-label="Codex Local Meter rate-limit dashboard">
   <rect x="4" y="4" width="412" height="${height - 8}" rx="18" fill="#111315" stroke="#6b6b6c" stroke-width="1"/>
   <text x="22" y="31" fill="#f4f4f2" font-family="${fontFamily}" font-size="13" font-weight="800">Codex Local Meter</text>
-  <text x="22" y="48" fill="#a4a6a8" font-family="${fontFamily}" font-size="11">Local only · No session content leaves your device</text>
+  <text x="22" y="48" fill="#a4a6a8" font-family="${fontFamily}" font-size="11">${escapeSvg(privacyText)}</text>
   ${content}
-  ${footer(footerY, state, activityText, pathText)}
+  ${footer(footerY, state, activityText, pathText, rateText, rateChangeText)}
 </svg>`;
 
     return `data:image/svg+xml,${encodeURIComponent(svg)}`;
@@ -99,7 +112,14 @@ function emptyState(x: number, y: number): string {
   </g>`;
 }
 
-function footer(y: number, state: string, activityText: string, pathText: string): string {
+function footer(
+    y: number,
+    state: string,
+    activityText: string,
+    pathText: string,
+    rateText: string | undefined,
+    rateChangeText: string | undefined
+): string {
     const stateColour = state === 'Danger'
         ? '#d83b01'
         : state === 'Warning'
@@ -108,11 +128,16 @@ function footer(y: number, state: string, activityText: string, pathText: string
         ? '#9a9d9f'
         : '#7d916d';
 
+    const paceText = rateText === undefined
+        ? 'Pace not available'
+        : `Pace ${rateText}${rateChangeText === undefined ? '' : ` · ${rateChangeText}`}`;
+
     return `<g>
     <circle cx="26" cy="${y + 10}" r="4" fill="${stateColour}"/>
     <text x="38" y="${y + 14}" fill="${stateColour}" font-family="${fontFamily}" font-size="11" font-weight="800">${escapeSvg(state)}</text>
     <text x="398" y="${y + 14}" fill="#b9bbbd" font-family="${fontFamily}" font-size="11" text-anchor="end">${escapeSvg(activityText)}</text>
-    <text x="22" y="${y + 43}" fill="#9a9d9f" font-family="${fontFamily}" font-size="10">${escapeSvg(pathText)}</text>
+    <text x="22" y="${y + 38}" fill="#b9bbbd" font-family="${fontFamily}" font-size="10">${escapeSvg(paceText)}</text>
+    <text x="22" y="${y + 59}" fill="#9a9d9f" font-family="${fontFamily}" font-size="10">${escapeSvg(pathText)}</text>
   </g>`;
 }
 

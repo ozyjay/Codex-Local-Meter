@@ -7,6 +7,13 @@ export interface ActivitySummary {
     sevenDayMessages?: number;
 }
 
+export interface ActivityRate {
+    unit: 'tokens' | 'messages';
+    windowMinutes: number;
+    currentPerMinute: number;
+    previousPerMinute: number;
+}
+
 export interface UsageSummary extends ActivitySummary {
     /** true when no token counts were found — numbers are message-count estimates */
     isEstimated: boolean;
@@ -17,10 +24,19 @@ export interface UsageSummary extends ActivitySummary {
     parseErrors: string[];
     /** Most-recent fresh rate-limit windows reported directly by Codex. */
     rateLimits: RateLimits;
+    /** Indicates whether displayed rate limits came from local files or a live account read. */
+    rateLimitSource?: 'local' | 'live';
+    rateLimitsObservedAt?: Date;
+    liveTelemetryEnabled?: boolean;
+    liveTelemetryError?: string;
+    /** Local activity pace over the latest interval and the preceding interval. */
+    activityRate?: ActivityRate;
 }
 
 const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const ACTIVITY_RATE_WINDOW_MINUTES = 15;
+const ACTIVITY_RATE_WINDOW_MS = ACTIVITY_RATE_WINDOW_MINUTES * 60_000;
 const UNKNOWN_RATE_LIMIT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export function calculate(
@@ -42,6 +58,8 @@ export function calculate(
     const now = Date.now();
     const fiveHourCutoff = now - FIVE_HOURS_MS;
     const sevenDayCutoff = now - SEVEN_DAYS_MS;
+    const activityRateCutoff = now - ACTIVITY_RATE_WINDOW_MS;
+    const previousActivityRateCutoff = activityRateCutoff - ACTIVITY_RATE_WINDOW_MS;
 
     let fiveHourInputTokens = 0;
     let fiveHourOutputTokens = 0;
@@ -49,6 +67,10 @@ export function calculate(
     let sevenDayInputTokens = 0;
     let sevenDayOutputTokens = 0;
     let sevenDayMessages = 0;
+    let currentRateTokens = 0;
+    let previousRateTokens = 0;
+    let currentRateMessages = 0;
+    let previousRateMessages = 0;
     let hasTokens = false;
     let lastActivity: Date | undefined;
     const sessionIds = new Set<string>();
@@ -57,6 +79,8 @@ export function calculate(
     let latestSecondaryRateLimitTs = -Infinity;
     let latestPrimaryRateLimit: RateLimitWindow | undefined;
     let latestSecondaryRateLimit: RateLimitWindow | undefined;
+    let latestPrimaryRateLimitObservation: Date | undefined;
+    let latestSecondaryRateLimitObservation: Date | undefined;
 
     for (const event of events) {
         const eventMs = event.timestamp.getTime();
@@ -74,6 +98,16 @@ export function calculate(
             hasTokens = true;
         }
 
+        const eventTokens = (event.inputTokens ?? 0) + (event.outputTokens ?? 0);
+        const eventMessages = event.messageCount ?? 0;
+        if (eventMs >= activityRateCutoff) {
+            currentRateTokens += eventTokens;
+            currentRateMessages += eventMessages;
+        } else if (eventMs >= previousActivityRateCutoff) {
+            previousRateTokens += eventTokens;
+            previousRateMessages += eventMessages;
+        }
+
         // A rate_limits object is an authoritative snapshot. Its slots are updated
         // independently, and an omitted/null slot clears an older value for that slot.
         if (event.rateLimits !== undefined) {
@@ -82,12 +116,18 @@ export function calculate(
                 latestPrimaryRateLimit = isRateLimitFresh(event.rateLimits.primary, eventMs, now)
                     ? event.rateLimits.primary
                     : undefined;
+                latestPrimaryRateLimitObservation = latestPrimaryRateLimit === undefined
+                    ? undefined
+                    : event.timestamp;
             }
             if (eventMs >= latestSecondaryRateLimitTs) {
                 latestSecondaryRateLimitTs = eventMs;
                 latestSecondaryRateLimit = isRateLimitFresh(event.rateLimits.secondary, eventMs, now)
                     ? event.rateLimits.secondary
                     : undefined;
+                latestSecondaryRateLimitObservation = latestSecondaryRateLimit === undefined
+                    ? undefined
+                    : event.timestamp;
             }
         }
 
@@ -118,17 +158,48 @@ export function calculate(
             ...(latestPrimaryRateLimit === undefined ? {} : { primary: latestPrimaryRateLimit }),
             ...(latestSecondaryRateLimit === undefined ? {} : { secondary: latestSecondaryRateLimit }),
         },
+        ...(latestPrimaryRateLimit === undefined && latestSecondaryRateLimit === undefined
+            ? {}
+            : {
+                rateLimitSource: 'local' as const,
+                rateLimitsObservedAt: latestDate(
+                    latestPrimaryRateLimitObservation,
+                    latestSecondaryRateLimitObservation
+                ),
+            }),
     };
 
     if (hasTokens) {
         summary.fiveHourTokens = fiveHourInputTokens + fiveHourOutputTokens;
         summary.sevenDayTokens = sevenDayInputTokens + sevenDayOutputTokens;
+        summary.activityRate = {
+            unit: 'tokens',
+            windowMinutes: ACTIVITY_RATE_WINDOW_MINUTES,
+            currentPerMinute: currentRateTokens / ACTIVITY_RATE_WINDOW_MINUTES,
+            previousPerMinute: previousRateTokens / ACTIVITY_RATE_WINDOW_MINUTES,
+        };
     } else {
         summary.fiveHourMessages = fiveHourMessages;
         summary.sevenDayMessages = sevenDayMessages;
+        summary.activityRate = {
+            unit: 'messages',
+            windowMinutes: ACTIVITY_RATE_WINDOW_MINUTES,
+            currentPerMinute: currentRateMessages / ACTIVITY_RATE_WINDOW_MINUTES,
+            previousPerMinute: previousRateMessages / ACTIVITY_RATE_WINDOW_MINUTES,
+        };
     }
 
     return summary;
+}
+
+function latestDate(first: Date | undefined, second: Date | undefined): Date | undefined {
+    if (first === undefined) {
+        return second;
+    }
+    if (second === undefined) {
+        return first;
+    }
+    return first.getTime() >= second.getTime() ? first : second;
 }
 
 function isRateLimitFresh(
@@ -178,6 +249,40 @@ export function formatTokens(count: number | undefined): string | undefined {
  */
 export function formatPercent(percent: number): string {
     return Math.round(percent).toString();
+}
+
+export function formatActivityRate(rate: ActivityRate | undefined): string | undefined {
+    if (rate === undefined) {
+        return undefined;
+    }
+    const value = rate.unit === 'tokens'
+        ? formatTokens(Math.round(rate.currentPerMinute))
+        : formatDecimalRate(rate.currentPerMinute);
+    return `${rate.unit === 'messages' ? '~' : ''}${value} ${rate.unit}/min`;
+}
+
+export function formatActivityRateChange(rate: ActivityRate | undefined): string | undefined {
+    if (rate === undefined) {
+        return undefined;
+    }
+    if (rate.previousPerMinute === 0) {
+        return rate.currentPerMinute === 0
+            ? `No activity in either ${rate.windowMinutes}-minute period`
+            : `New activity vs previous ${rate.windowMinutes} min`;
+    }
+
+    const change = Math.round(
+        ((rate.currentPerMinute - rate.previousPerMinute) / rate.previousPerMinute) * 100
+    );
+    const prefix = change > 0 ? '+' : '';
+    return `${prefix}${change}% vs previous ${rate.windowMinutes} min`;
+}
+
+function formatDecimalRate(value: number): string {
+    if (value >= 10) {
+        return Math.round(value).toString();
+    }
+    return value.toFixed(1);
 }
 
 /**

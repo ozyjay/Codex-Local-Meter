@@ -1,7 +1,14 @@
 import * as vscode from 'vscode';
 import { RateLimitWindow } from './codexReader';
 import { UsageSummary } from './usageCalculator';
-import { formatPercent, formatTokens, formatRelativeTime, formatRelativeFuture } from './usageCalculator';
+import {
+    formatActivityRate,
+    formatActivityRateChange,
+    formatPercent,
+    formatTokens,
+    formatRelativeTime,
+    formatRelativeFuture,
+} from './usageCalculator';
 import { formatDurationLabel } from './statusBarTooltipArt';
 
 const VIEW_TYPE = 'codexLocalMeter.details';
@@ -71,7 +78,9 @@ export function buildDetailsHtml(summary: UsageSummary): string {
     const hasTokenCounts = !summary.isEstimated;
 
     const dataState = hasRateLimitData
-        ? 'Local rate-limit data'
+        ? summary.rateLimitSource === 'live'
+            ? 'Live account rate limits'
+            : 'Local rate-limit data'
         : hasTokenCounts
         ? 'Local token counts'
         : 'Message-count estimate';
@@ -110,9 +119,19 @@ export function buildDetailsHtml(summary: UsageSummary): string {
         : '<li class="ok">None</li>';
 
     const refreshedAt = new Date().toLocaleString();
-    const sourceNote = summary.isEstimated
-        ? 'Token counts were not found in local Codex files, so activity is estimated from message counts.'
-        : 'Token counts were found in local Codex files. Rate-limit percentages are shown when Codex records them locally.';
+    const sourceNote = buildSourceNote(summary);
+    const privacyNote = summary.liveTelemetryEnabled
+        ? 'Live account metadata enabled &nbsp;·&nbsp; No model requests &nbsp;·&nbsp; No analytics'
+        : 'Local-only &nbsp;·&nbsp; No network calls &nbsp;·&nbsp; No analytics';
+    const activityRate = formatActivityRate(summary.activityRate) ?? 'Not available';
+    const activityRateChange = formatActivityRateChange(summary.activityRate);
+    const rateLimitsObserved = summary.rateLimitsObservedAt === undefined
+        ? undefined
+        : contextItem(
+            'Rate limits observed',
+            escapeHtml(formatRelativeTime(summary.rateLimitsObservedAt)),
+            escapeHtml(summary.rateLimitsObservedAt.toLocaleString())
+        );
 
     // Strict CSP: no scripts, no external resources, inline styles only
     const csp = [
@@ -460,6 +479,8 @@ export function buildDetailsHtml(summary: UsageSummary): string {
       <div class="context-grid">
         ${contextItem('Last activity', escapeHtml(lastActivity), escapeHtml(lastActivityFull))}
         ${contextItem('Sessions (7 days)', escapeHtml(summary.sessionCount.toString()))}
+        ${contextItem('Local activity pace (15 min)', escapeHtml(activityRate), activityRateChange === undefined ? undefined : escapeHtml(activityRateChange))}
+        ${rateLimitsObserved ?? ''}
         ${contextItem('Codex folder', `<code>${escapeHtml(summary.codexPath)}</code>`, undefined, true)}
       </div>
     </article>
@@ -487,11 +508,29 @@ export function buildDetailsHtml(summary: UsageSummary): string {
 
     <div class="footer">
       Refreshed at ${escapeHtml(refreshedAt)} &nbsp;·&nbsp;
-      Local-only &nbsp;·&nbsp; No network calls &nbsp;·&nbsp; No telemetry
+      ${privacyNote}
     </div>
   </main>
 </body>
 </html>`;
+}
+
+function buildSourceNote(summary: UsageSummary): string {
+    if (summary.rateLimitSource === 'live') {
+        if (Object.keys(summary.rateLimits).length === 0) {
+            return 'The live account read completed, but Codex returned no rate-limit windows. Local activity estimates are shown instead.';
+        }
+        return 'Current rate limits were fetched through Codex App Server. No model turn was started and no session content was sent.';
+    }
+    if (summary.liveTelemetryEnabled && summary.liveTelemetryError !== undefined) {
+        const fallback = Object.keys(summary.rateLimits).length > 0
+            ? 'The latest local rate-limit snapshot is shown instead.'
+            : 'Local activity estimates are shown instead.';
+        return `Live account telemetry was unavailable. ${fallback}`;
+    }
+    return summary.isEstimated
+        ? 'Token counts were not found in local Codex files, so activity is estimated from message counts.'
+        : 'Token counts were found in local Codex files. Rate-limit percentages are shown when Codex records them locally.';
 }
 
 function buildRateLimitTile(label: string, window: RateLimitWindow | undefined): string | undefined {

@@ -45,6 +45,34 @@ suite('detailsPanel - buildDetailsHtml()', () => {
         assert.ok(html.includes('Weekly limit'));
     });
 
+    test('labels live rate limits and discloses the account metadata request', () => {
+        const observedAt = new Date();
+        const html = buildDetailsHtml(summary({
+            rateLimits: { primary: { usedPercent: 18, windowMinutes: 300 } },
+            rateLimitSource: 'live',
+            rateLimitsObservedAt: observedAt,
+            liveTelemetryEnabled: true,
+        }));
+
+        assert.ok(html.includes('Live account rate limits'));
+        assert.ok(html.includes('No model turn was started'));
+        assert.ok(html.includes('Live account metadata enabled'));
+        assert.ok(html.includes('Rate limits observed'));
+        assert.ok(html.includes(observedAt.toLocaleString()));
+        assert.ok(!html.includes('No network calls'));
+    });
+
+    test('explains a successful live read with no reported limit windows', () => {
+        const html = buildDetailsHtml(summary({
+            fiveHourTokens: 1_200,
+            rateLimitSource: 'live',
+            liveTelemetryEnabled: true,
+        }));
+
+        assert.ok(html.includes('live account read completed'));
+        assert.ok(html.includes('returned no rate-limit windows'));
+    });
+
     test('labels fallback values as local activity rather than Primary or Secondary', () => {
         const html = buildDetailsHtml(summary({
             fiveHourTokens: 6_900_000,
@@ -55,6 +83,21 @@ suite('detailsPanel - buildDetailsHtml()', () => {
         assert.ok(html.includes('metric-label">7-day local activity'));
         assert.ok(!html.includes('metric-label">Primary'));
         assert.ok(html.includes('6.9M <span>tokens</span>'));
+    });
+
+    test('shows local activity pace and its change', () => {
+        const html = buildDetailsHtml(summary({
+            activityRate: {
+                unit: 'tokens',
+                windowMinutes: 15,
+                currentPerMinute: 8_200,
+                previousPerMinute: 7_000,
+            },
+        }));
+
+        assert.ok(html.includes('Local activity pace (15 min)'));
+        assert.ok(html.includes('8.2k tokens/min'));
+        assert.ok(html.includes('+17% vs previous 15 min'));
     });
 
     test('escapes privacy-safe dynamic metadata', () => {
