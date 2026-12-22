@@ -9,6 +9,7 @@ This extension is designed for people who want a quick view of recent Codex acti
 - Status bar indicator for recent Codex usage.
 - Compact tooltip showing the available primary and secondary rate limits from local Codex data.
 - Local 15-minute token pace with change from the preceding 15 minutes.
+- Automatic exclusion of sessions recorded with an Ollama provider, including `codex --oss` with Ollama and `ollama launch codex`.
 - Details panel with usage estimates, detected models, session counts, source path, and parse issues.
 - Diagnostics command for checking whether the extension can find and read local Codex files.
 - Configurable Codex folder path, refresh interval, display mode, and warning thresholds.

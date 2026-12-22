@@ -31,9 +31,12 @@ interface ReadResult {
     parseErrors: string[];
 }
 
+const OLLAMA_PROVIDERS = new Set(['ollama', 'ollama-launch', 'ollama-chat']);
+
 /**
  * Discovers all *.jsonl files under <codexPath>/sessions/, reads them line-by-line,
- * and extracts RawEvent records. Never throws — parse errors are collected and returned.
+ * and extracts RawEvent records from sessions outside the recognised Ollama providers.
+ * Never throws — parse errors are collected and returned.
  */
 export async function readEvents(codexPath: string): Promise<ReadResult> {
     const events: RawEvent[] = [];
@@ -56,7 +59,9 @@ export async function readEvents(codexPath: string): Promise<ReadResult> {
     const jsonlFiles = await collectJsonlFiles(sessionsDir, parseErrors);
 
     for (const filePath of jsonlFiles) {
-        await parseJsonlFile(filePath, events, parseErrors);
+        for (const event of await parseJsonlFile(filePath, parseErrors)) {
+            events.push(event);
+        }
     }
 
     return { events, parseErrors };
@@ -90,21 +95,22 @@ async function collectJsonlFiles(dir: string, parseErrors: string[]): Promise<st
 /** Reads one JSONL file line-by-line, extracting RawEvent records from each line. */
 async function parseJsonlFile(
     filePath: string,
-    events: RawEvent[],
     parseErrors: string[]
-): Promise<void> {
+): Promise<RawEvent[]> {
     let content: string;
     try {
         content = await fs.promises.readFile(filePath, 'utf8');
     } catch (err) {
         parseErrors.push(`Cannot read file ${filePath}: ${errorMessage(err)}`);
-        return;
+        return [];
     }
 
     // Derive a stable session ID from the file path (last two path segments)
     const parts = filePath.split(path.sep);
     const sessionId = parts.slice(-2).join('/');
 
+    const events: RawEvent[] = [];
+    let sawSessionMetadata = false;
     let lineNumber = 0;
     for (const line of content.split('\n')) {
         lineNumber++;
@@ -121,11 +127,36 @@ async function parseJsonlFile(
             continue;
         }
 
+        // The first session_meta describes this rollout. A fork can contain
+        // additional metadata copied from its parent.
+        if (!sawSessionMetadata) {
+            const metadata = extractSessionMetadata(record);
+            if (metadata !== undefined) {
+                sawSessionMetadata = true;
+                const provider = metadata['model_provider'];
+                if (typeof provider === 'string' && OLLAMA_PROVIDERS.has(provider)) {
+                    return [];
+                }
+            }
+        }
+
         const event = extractEvent(record, sessionId);
         if (event) {
             events.push(event);
         }
     }
+    return events;
+}
+
+function extractSessionMetadata(record: unknown): Record<string, unknown> | undefined {
+    if (typeof record !== 'object' || record === null) {
+        return undefined;
+    }
+    const { type, payload } = record as Record<string, unknown>;
+    if (type !== 'session_meta' || typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+        return undefined;
+    }
+    return payload as Record<string, unknown>;
 }
 
 /**

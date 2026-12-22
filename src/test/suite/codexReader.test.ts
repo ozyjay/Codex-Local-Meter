@@ -173,6 +173,60 @@ suite('codexReader — readEvents()', () => {
     // Codex Desktop JSONL wrapper format
     // -------------------------------------------------------------------------
 
+    test('excludes tokens, message counts and rate limits from Ollama sessions', async () => {
+        const codexPath = path.join(tmpRoot, 'mixed-providers');
+        const sessionDir = path.join(codexPath, 'sessions');
+        fs.mkdirSync(sessionDir, { recursive: true });
+        const timestamp = '2026-07-14T12:08:03.235Z';
+        const tokenCount = {
+            timestamp,
+            type: 'event_msg',
+            payload: {
+                type: 'token_count',
+                info: { last_token_usage: { input_tokens: 90, output_tokens: 10 } },
+                rate_limits: { primary: { used_percent: 42, window_minutes: 300 } },
+            },
+        };
+
+        for (const provider of ['ollama', 'ollama-launch', 'ollama-chat', 'openai']) {
+            const file = path.join(sessionDir, `${provider}.jsonl`);
+            if (provider === 'ollama') {
+                // Any usage read before the session header is also excluded.
+                writeLine(file, tokenCount);
+            }
+            writeLine(file, { timestamp, type: 'session_meta', payload: { model_provider: provider } });
+            writeLine(file, tokenCount);
+            writeLine(file, { timestamp, type: 'event_msg', payload: { type: 'user_message' } });
+        }
+
+        const result = await readEvents(codexPath);
+        assert.deepStrictEqual(result.parseErrors, []);
+        assert.deepStrictEqual(
+            result.events.map(event => event.sessionId),
+            ['sessions/openai.jsonl', 'sessions/openai.jsonl']
+        );
+        assert.strictEqual(result.events[0].inputTokens, 90);
+        assert.strictEqual(result.events[0].outputTokens, 10);
+        assert.strictEqual(result.events[0].rateLimits?.primary?.usedPercent, 42);
+        assert.strictEqual(result.events[1].messageCount, 1);
+    });
+
+    test('keeps usage when a fork only mentions Ollama in copied session metadata', async () => {
+        const codexPath = path.join(tmpRoot, 'provider-from-fork');
+        const sessionDir = path.join(codexPath, 'sessions');
+        fs.mkdirSync(sessionDir, { recursive: true });
+        const file = path.join(sessionDir, 'fork.jsonl');
+        const timestamp = '2026-07-14T12:08:03.235Z';
+        writeLine(file, { timestamp, type: 'session_meta', payload: { model_provider: 'custom-provider' } });
+        writeLine(file, { timestamp, type: 'session_meta', payload: { model_provider: 'ollama' } });
+        writeLine(file, { timestamp, model: 'gpt-oss:20b', input_tokens: 80 });
+
+        const result = await readEvents(codexPath);
+        assert.strictEqual(result.events.length, 1);
+        assert.strictEqual(result.events[0].inputTokens, 80);
+        assert.strictEqual(result.events[0].model, 'gpt-oss:20b');
+    });
+
     test('Codex Desktop: extracts tokens and rate-limit % from token_count events', async () => {
         const codexPath = path.join(tmpRoot, 'codex-desktop-token-count');
         const sessionDir = path.join(codexPath, 'sessions', '2026', '05', '16');
