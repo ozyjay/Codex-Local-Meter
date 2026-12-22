@@ -1,10 +1,12 @@
 import { RateLimitWindow } from './codexReader';
 import {
     UsageSummary,
+    TOKEN_BUCKET_MINUTES,
     formatActivityRate,
     formatActivityRateChange,
     formatPercent,
     formatRelativeTime,
+    formatTokens,
 } from './usageCalculator';
 
 export interface TooltipOptions {
@@ -21,8 +23,25 @@ interface Ring {
     colour: string;
 }
 
-const circumference = 2 * Math.PI * 35;
+const ringRadius = 20;
+const circumference = 2 * Math.PI * ringRadius;
 const fontFamily = 'Segoe UI, Arial, sans-serif';
+const cardX = 22;
+const cardWidth = 376;
+const chartY = 62;
+const chartHeight = 142;
+const cardGap = 10;
+const limitsHeight = 74;
+const missingTokens = 'No token counts found in the last 5 hours';
+
+export function describeTooltipTokenUsage(summary: UsageSummary): string {
+    const buckets = summary.fiveHourTokenBuckets;
+    if (buckets === undefined) {
+        return missingTokens;
+    }
+    const total = buckets.reduce((sum, count) => sum + count, 0);
+    return `Estimated token usage over the last 5 hours, ~${formatTokens(total)} tokens total. Peak ~${formatTokens(Math.max(...buckets))} tokens per ${TOKEN_BUCKET_MINUTES} minutes.`;
+}
 
 export function buildTooltipDashboardDataUri(
     summary: UsageSummary,
@@ -46,42 +65,86 @@ export function buildTooltipDashboardDataUri(
         });
     }
 
-    const panelStartY = 62;
-    const panelHeight = 122;
-    const panelGap = 10;
-    const contentHeight = rings.length > 0
-        ? rings.length * (panelHeight + panelGap)
-        : 76;
-    const footerY = panelStartY + contentHeight + 4;
-    const height = footerY + 82;
+    const historyHeight = summary.fiveHourTokenBuckets === undefined ? 64 : chartHeight;
+    const limitsY = chartY + historyHeight + cardGap;
+    const footerY = limitsY + (rings.length > 0 ? limitsHeight : 24) + cardGap;
+    const height = footerY + 71;
     const state = usageState(rings, options);
     const pathText = `Folder ${truncateMiddle(summary.codexPath, 44)}`;
     const activityText = formatRelativeTime(summary.lastActivity);
     const rateText = formatActivityRate(summary.activityRate);
     const rateChangeText = formatActivityRateChange(summary.activityRate);
-    const content = rings.length > 0
+    const limitWidth = rings.length === 2 ? (cardWidth - cardGap) / 2 : cardWidth;
+    const limits = rings.length > 0
         ? rings
-            .map((ring, index) => panel(22, panelStartY + index * (panelHeight + panelGap), ring))
+            .map((ring, index) => panel(cardX + index * (limitWidth + cardGap), limitsY, limitWidth, ring))
             .join('')
-        : emptyState(22, panelStartY);
+        : `<text x="${cardX}" y="${limitsY + 16}" fill="#a4a6a8" font-family="${fontFamily}" font-size="11">Rate-limit data not found</text>`;
 
     const privacyText = summary.rateLimitSource === 'live'
         ? 'Live account metadata · No model requests'
         : summary.liveTelemetryEnabled && summary.liveTelemetryError !== undefined
         ? 'Live read unavailable · Showing local data'
         : 'Local only · No session content leaves your device';
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="${height}" viewBox="0 0 420 ${height}" role="img" aria-label="Codex Local Meter rate-limit dashboard">
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="${height}" viewBox="0 0 420 ${height}" role="img" aria-label="Codex Local Meter usage dashboard">
   <rect x="4" y="4" width="412" height="${height - 8}" rx="18" fill="#111315" stroke="#6b6b6c" stroke-width="1"/>
   <text x="22" y="31" fill="#f4f4f2" font-family="${fontFamily}" font-size="13" font-weight="800">Codex Local Meter</text>
   <text x="22" y="48" fill="#a4a6a8" font-family="${fontFamily}" font-size="11">${escapeSvg(privacyText)}</text>
-  ${content}
+  ${tokenChart(summary.fiveHourTokenBuckets, historyHeight)}
+  ${limits}
   ${footer(footerY, state, activityText, pathText, rateText, rateChangeText)}
 </svg>`;
 
     return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-function panel(x: number, y: number, ring: Ring): string {
+function tokenChart(buckets: number[] | undefined, height: number): string {
+    const left = cardX + 12;
+    const right = cardX + cardWidth - 12;
+    const background = `<rect x="${cardX}" y="${chartY}" width="${cardWidth}" height="${height}" rx="8" fill="#1b1d1f"/>`;
+    const heading = `<text x="${left}" y="${chartY + 22}" fill="#f4f4f2" font-size="13" font-weight="800">Token usage</text>`;
+    if (buckets === undefined) {
+        return `<g font-family="${fontFamily}">
+    ${background}
+    ${heading}
+    <text x="${left}" y="${chartY + 44}" fill="#a4a6a8" font-size="11">${missingTokens}</text>
+  </g>`;
+    }
+
+    const total = buckets.reduce((sum, count) => sum + count, 0);
+    const peak = Math.max(...buckets);
+    const plotLeft = left + 45;
+    const plotTop = chartY + 55;
+    const baseline = chartY + 112;
+    const step = (right - plotLeft) / buckets.length;
+    const bars = buckets.map((count, index) => {
+        if (count <= 0) {
+            return '';
+        }
+        const barHeight = Math.max(1, (count / peak) * (baseline - plotTop));
+        const x = (plotLeft + index * step + 2).toFixed(2);
+        const y = (baseline - barHeight).toFixed(2);
+        return `<rect x="${x}" y="${y}" width="${(step - 4).toFixed(2)}" height="${barHeight.toFixed(2)}" rx="2" fill="#80baff"/>`;
+    }).join('');
+
+    return `<g font-family="${fontFamily}">
+    ${background}
+    ${heading}
+    <text x="${right}" y="${chartY + 22}" fill="#d7eaff" font-size="13" font-weight="700" text-anchor="end">~${formatTokens(total)} tokens</text>
+    <text x="${left}" y="${chartY + 38}" fill="#a4a6a8" font-size="10">Local estimate · ${TOKEN_BUCKET_MINUTES} min per bar</text>
+    <path d="M${plotLeft} ${plotTop}H${right} M${plotLeft} ${baseline}H${right}" stroke="#484c51"/>
+    ${bars}
+    <g fill="#b9bbbd" font-size="10">
+      ${peak > 0 ? `<text x="${plotLeft - 6}" y="${plotTop + 4}" text-anchor="end">${formatTokens(peak)}</text>` : ''}
+      <text x="${plotLeft - 6}" y="${baseline + 3}" text-anchor="end">0</text>
+      <text x="${plotLeft}" y="${baseline + 17}">5 h ago</text>
+      <text x="${(plotLeft + right) / 2}" y="${baseline + 17}" text-anchor="middle">2½ h ago</text>
+      <text x="${right}" y="${baseline + 17}" text-anchor="end">Now</text>
+    </g>
+  </g>`;
+}
+
+function panel(x: number, y: number, width: number, ring: Ring): string {
     const percent = ring.usedPercent === undefined ? 0 : clampPercent(ring.usedPercent);
     const dash = circumference * percent / 100;
     const resetText = ring.resetsAt === undefined
@@ -89,26 +152,22 @@ function panel(x: number, y: number, ring: Ring): string {
         : `Resets in ${formatReset(ring.resetsAt)}`;
     const statusText = ring.usedPercent === undefined ? 'Usage not reported' : `${formatPercent(ring.usedPercent)}% used`;
     const durationText = formatDurationLabel(ring.windowMinutes);
-    const infoX = x + 112;
+    const cx = x + 33;
+    const cy = y + limitsHeight / 2;
+    const infoX = x + 65;
+    const arc = percent > 0
+        ? `<circle cx="${cx}" cy="${cy}" r="${ringRadius}" fill="none" stroke="${ring.colour}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${dash.toFixed(2)} ${circumference.toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"/>`
+        : '';
 
-    return `<g>
-    <rect x="${x}" y="${y}" width="376" height="104" rx="8" fill="#1b1d1f"/>
-    <circle cx="${x + 54}" cy="${y + 52}" r="35" fill="none" stroke="#343638" stroke-width="9"/>
-    <circle cx="${x + 54}" cy="${y + 52}" r="35" fill="none" stroke="${ring.colour}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${dash.toFixed(2)} ${circumference.toFixed(2)}" transform="rotate(-90 ${x + 54} ${y + 52})"/>
-    <text x="${x + 54}" y="${y + 49}" fill="${ring.colour}" font-family="${fontFamily}" font-size="18" font-weight="800" text-anchor="middle">${escapeSvg(percentLabel(ring.usedPercent))}</text>
-    <text x="${x + 54}" y="${y + 65}" fill="#9da19b" font-family="${fontFamily}" font-size="9" font-weight="700" text-anchor="middle">USED</text>
-    <text x="${infoX}" y="${y + 31}" fill="#f4f4f2" font-family="${fontFamily}" font-size="14" font-weight="800">${escapeSvg(ring.label)}</text>
-    <text x="${infoX}" y="${y + 53}" fill="#c3c4c5" font-family="${fontFamily}" font-size="12">${escapeSvg(statusText)}</text>
-    <text x="${infoX}" y="${y + 74}" fill="#9a9d9f" font-family="${fontFamily}" font-size="11">${escapeSvg(durationText)}</text>
-    <text x="${infoX}" y="${y + 96}" fill="#9a9d9f" font-family="${fontFamily}" font-size="11">${escapeSvg(resetText)}</text>
-  </g>`;
-}
-
-function emptyState(x: number, y: number): string {
-    return `<g>
-    <rect x="${x}" y="${y}" width="376" height="76" rx="8" fill="#1b1d1f"/>
-    <text x="${x + 18}" y="${y + 31}" fill="#f4f4f2" font-family="${fontFamily}" font-size="13" font-weight="800">Rate-limit data not found</text>
-    <text x="${x + 18}" y="${y + 52}" fill="#9a9d9f" font-family="${fontFamily}" font-size="11">Open Details to view local activity estimates.</text>
+    return `<g font-family="${fontFamily}">
+    <rect x="${x}" y="${y}" width="${width}" height="${limitsHeight}" rx="8" fill="#1b1d1f"/>
+    <circle cx="${cx}" cy="${cy}" r="${ringRadius}" fill="none" stroke="#343638" stroke-width="5"/>
+    ${arc}
+    <text x="${cx}" y="${cy + 4}" fill="${ring.colour}" font-size="11" font-weight="800" text-anchor="middle">${escapeSvg(percentLabel(ring.usedPercent))}</text>
+    <text x="${infoX}" y="${y + 19}" fill="#f4f4f2" font-size="12" font-weight="800">${escapeSvg(ring.label)}</text>
+    <text x="${infoX}" y="${y + 35}" fill="#c3c4c5" font-size="10">${escapeSvg(statusText)}</text>
+    <text x="${infoX}" y="${y + 49}" fill="#a4a6a8" font-size="10">${escapeSvg(durationText)}</text>
+    <text x="${infoX}" y="${y + 63}" fill="#a4a6a8" font-size="10">${escapeSvg(resetText)}</text>
   </g>`;
 }
 
@@ -136,8 +195,8 @@ function footer(
     <circle cx="26" cy="${y + 10}" r="4" fill="${stateColour}"/>
     <text x="38" y="${y + 14}" fill="${stateColour}" font-family="${fontFamily}" font-size="11" font-weight="800">${escapeSvg(state)}</text>
     <text x="398" y="${y + 14}" fill="#b9bbbd" font-family="${fontFamily}" font-size="11" text-anchor="end">${escapeSvg(activityText)}</text>
-    <text x="22" y="${y + 38}" fill="#b9bbbd" font-family="${fontFamily}" font-size="10">${escapeSvg(paceText)}</text>
-    <text x="22" y="${y + 59}" fill="#9a9d9f" font-family="${fontFamily}" font-size="10">${escapeSvg(pathText)}</text>
+    <text x="22" y="${y + 33}" fill="#b9bbbd" font-family="${fontFamily}" font-size="10">${escapeSvg(paceText)}</text>
+    <text x="22" y="${y + 51}" fill="#9a9d9f" font-family="${fontFamily}" font-size="10">${escapeSvg(pathText)}</text>
   </g>`;
 }
 

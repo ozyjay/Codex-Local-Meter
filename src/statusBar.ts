@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { UsageSummary } from './usageCalculator';
 import { Settings } from './settingsManager';
 import { buildStatusBarText, selectStatusBarUsagePercent } from './statusBarText';
-import { buildTooltipDashboardDataUri } from './statusBarTooltipArt';
+import { buildTooltipDashboardDataUri, describeTooltipTokenUsage } from './statusBarTooltipArt';
 import { resolveStatusBarBackgroundToken, resolveStatusBarForegroundToken } from './statusBarColors';
 
 export class StatusBarManager implements vscode.Disposable {
@@ -60,7 +60,7 @@ function buildTooltip(summary: UsageSummary, settings: Settings): vscode.Markdow
         showSecondaryUsage: settings.showSecondaryUsage,
     });
 
-    md.appendMarkdown(`![Codex Local Meter rate-limit dashboard](${dashboardUri})\n\n`);
+    md.appendMarkdown(`![Codex Local Meter usage dashboard. ${describeTooltipTokenUsage(summary)}](${dashboardUri})\n\n`);
     md.appendMarkdown(
         '$(sync) [Refresh](command:codexLocalMeter.refreshNow)  ' +
         '$(folder-opened) [Folder](command:codexLocalMeter.selectCodexFolder)  ' +

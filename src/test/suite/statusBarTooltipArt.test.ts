@@ -1,5 +1,9 @@
 import * as assert from 'assert';
-import { buildTooltipDashboardDataUri, formatDurationLabel } from '../../statusBarTooltipArt';
+import {
+    buildTooltipDashboardDataUri,
+    describeTooltipTokenUsage,
+    formatDurationLabel,
+} from '../../statusBarTooltipArt';
 import { UsageSummary } from '../../usageCalculator';
 
 function summary(overrides: Partial<UsageSummary>): UsageSummary {
@@ -94,8 +98,36 @@ suite('statusBarTooltipArt - buildTooltipDashboardDataUri()', () => {
         }), { warningThresholdPercent: 70, dangerThresholdPercent: 90 }));
 
         assert.ok(svg.includes('Rate-limit data not found'));
+        assert.ok(svg.includes('No token counts found in the last 5 hours'));
+        assert.ok(!svg.includes('fill="#80baff"'));
         assert.ok(!svg.includes('>Primary<'));
         assert.ok(!svg.includes('>Secondary<'));
+    });
+
+    test('renders the estimated token total, time axis and scaled bars without rate limits', () => {
+        const usage = summary({ fiveHourTokenBuckets: [800, ...Array(18).fill(0), 400] });
+        const svg = decodeDataUri(buildTooltipDashboardDataUri(usage, {
+            warningThresholdPercent: 70,
+            dangerThresholdPercent: 90,
+        }));
+        assert.ok(svg.includes('~1.2k tokens'));
+        assert.ok(svg.includes('15 min per bar'));
+        assert.ok(svg.includes('5 h ago'));
+        assert.ok(svg.includes('>Now<'));
+        assert.deepStrictEqual(
+            Array.from(svg.matchAll(/height="([^"]+)" rx="2" fill="#80baff"/g), bar => bar[1]),
+            ['57.00', '28.50']
+        );
+        assert.ok(describeTooltipTokenUsage(usage).includes('Peak ~800 tokens per 15 minutes'));
+    });
+
+    test('shows recorded zero without drawing a bar or dividing by zero', () => {
+        const svg = decodeDataUri(buildTooltipDashboardDataUri(summary({
+            fiveHourTokenBuckets: Array(20).fill(0),
+        }), { warningThresholdPercent: 70, dangerThresholdPercent: 90 }));
+        assert.ok(svg.includes('~0 tokens'));
+        assert.ok(!svg.includes('fill="#80baff"'));
+        assert.ok(!svg.includes('NaN'));
     });
 
     test('discloses live account metadata without implying a model request', () => {

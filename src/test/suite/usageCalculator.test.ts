@@ -47,6 +47,28 @@ suite('usageCalculator — calculate()', () => {
         assert.strictEqual(result.isEstimated, true);
         assert.strictEqual(result.fiveHourMessages, 5);
         assert.strictEqual(result.sevenDayMessages, 5);
+        assert.strictEqual(result.fiveHourTokenBuckets, undefined);
+    });
+
+    test('buckets local input and output tokens across the last five hours', () => {
+        const now = Date.UTC(2026, 11, 22, 12);
+        const result = calculate([
+            makeEvent({ minsAgo: 0, timestamp: new Date(now), inputTokens: 500 }),
+            makeEvent({ minsAgo: 0, timestamp: new Date(now - 15 * 60_000), outputTokens: 200 }),
+            makeEvent({ minsAgo: 0, timestamp: new Date(now - 5 * 3_600_000), inputTokens: 100 }),
+            makeEvent({ minsAgo: 0, timestamp: new Date(now - 5 * 3_600_000 - 1), inputTokens: 800 }),
+            makeEvent({ minsAgo: 0, timestamp: new Date(now + 1), inputTokens: 1000 }),
+        ], '/fake', [], now);
+
+        assert.deepStrictEqual(result.fiveHourTokenBuckets, [100, ...Array(18).fill(0), 700]);
+    });
+
+    test('distinguishes recently recorded zero tokens from older token data', () => {
+        const older = makeEvent({ minsAgo: 360, inputTokens: 500 });
+        assert.strictEqual(calculate([older], '/fake', []).fiveHourTokenBuckets, undefined);
+
+        const zero = makeEvent({ minsAgo: 5, inputTokens: 0 });
+        assert.deepStrictEqual(calculate([older, zero], '/fake', []).fiveHourTokenBuckets, Array(20).fill(0));
     });
 
     test('calculates local token pace against the preceding interval', () => {

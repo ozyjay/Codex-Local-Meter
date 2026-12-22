@@ -31,18 +31,24 @@ export interface UsageSummary extends ActivitySummary {
     liveTelemetryError?: string;
     /** Local activity pace over the latest interval and the preceding interval. */
     activityRate?: ActivityRate;
+    /** Local token totals in 15-minute buckets, oldest first, ending at refresh time. */
+    fiveHourTokenBuckets?: number[];
 }
 
 const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+export const TOKEN_BUCKET_MINUTES = 15;
 const ACTIVITY_RATE_WINDOW_MINUTES = 15;
 const ACTIVITY_RATE_WINDOW_MS = ACTIVITY_RATE_WINDOW_MINUTES * 60_000;
+const TOKEN_BUCKET_MS = TOKEN_BUCKET_MINUTES * 60_000;
+const TOKEN_BUCKET_COUNT = FIVE_HOURS_MS / TOKEN_BUCKET_MS;
 const UNKNOWN_RATE_LIMIT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export function calculate(
     events: RawEvent[],
     codexPath: string,
-    parseErrors: string[]
+    parseErrors: string[],
+    now = Date.now()
 ): UsageSummary {
     if (events.length === 0) {
         return {
@@ -55,7 +61,6 @@ export function calculate(
         };
     }
 
-    const now = Date.now();
     const fiveHourCutoff = now - FIVE_HOURS_MS;
     const sevenDayCutoff = now - SEVEN_DAYS_MS;
     const activityRateCutoff = now - ACTIVITY_RATE_WINDOW_MS;
@@ -72,6 +77,8 @@ export function calculate(
     let currentRateMessages = 0;
     let previousRateMessages = 0;
     let hasTokens = false;
+    let hasRecentTokens = false;
+    const fiveHourTokenBuckets = new Array<number>(TOKEN_BUCKET_COUNT).fill(0);
     let lastActivity: Date | undefined;
     const sessionIds = new Set<string>();
     const modelSet = new Set<string>();
@@ -94,7 +101,8 @@ export function calculate(
             modelSet.add(event.model);
         }
 
-        if (event.inputTokens !== undefined || event.outputTokens !== undefined) {
+        const hasEventTokens = event.inputTokens !== undefined || event.outputTokens !== undefined;
+        if (hasEventTokens) {
             hasTokens = true;
         }
 
@@ -144,6 +152,14 @@ export function calculate(
             fiveHourInputTokens += event.inputTokens ?? 0;
             fiveHourOutputTokens += event.outputTokens ?? 0;
             fiveHourMessages += event.messageCount ?? 1;
+            if (hasEventTokens && eventMs <= now && eventTokens >= 0 && Number.isFinite(eventTokens)) {
+                const bucket = Math.min(
+                    TOKEN_BUCKET_COUNT - 1,
+                    Math.floor((eventMs - fiveHourCutoff) / TOKEN_BUCKET_MS)
+                );
+                fiveHourTokenBuckets[bucket] += eventTokens;
+                hasRecentTokens = true;
+            }
         }
     }
 
@@ -172,6 +188,9 @@ export function calculate(
     if (hasTokens) {
         summary.fiveHourTokens = fiveHourInputTokens + fiveHourOutputTokens;
         summary.sevenDayTokens = sevenDayInputTokens + sevenDayOutputTokens;
+        if (hasRecentTokens) {
+            summary.fiveHourTokenBuckets = fiveHourTokenBuckets;
+        }
         summary.activityRate = {
             unit: 'tokens',
             windowMinutes: ACTIVITY_RATE_WINDOW_MINUTES,
