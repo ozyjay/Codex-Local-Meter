@@ -88,7 +88,7 @@ suite('icon assets', () => {
         assert.ok(publishScript.includes("Set-StrictMode -Version Latest"), 'publish script should fail on unsafe PowerShell usage');
         assert.ok(publishScript.includes("Invoke-CheckedCommand npm @('run', \"package:$VersionBump\")"), 'publish script should reuse existing version-bump packaging');
         assert.ok(publishScript.includes("Invoke-CheckedCommand npm @('run', 'package:vsix')"), 'publish script should support publishing without a version bump');
-        assert.ok(publishScript.includes("Invoke-CheckedCommand npx @('vsce', 'publish', '--packagePath', $packagePath.FullName)"), 'publish script should publish the generated VSIX');
+        assert.ok(publishScript.includes("Invoke-CheckedCommand npx @('vsce', 'publish', '--azure-credential', '--packagePath', $packagePath.FullName)"), 'publish script should publish the generated VSIX');
         assert.ok(publishScript.includes("Invoke-CheckedCommand npx @('vsce', 'show', $itemName)"), 'publish script should verify the Marketplace item after publishing');
         assert.ok(!publishScript.includes('VSCE_PAT='), 'publish script should not store or hard-code publishing tokens');
     });
