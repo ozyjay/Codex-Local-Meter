@@ -103,12 +103,30 @@ GitHub Actions is the standard release path for `CrunchyCodes.codex-local-meter`
 
 ### Release with GitHub Actions
 
-The [Build and publish VSIX workflow](https://github.com/ozyjay/Codex-Local-Meter/actions/workflows/marketplace.yml) regenerates the icons, compiles, lints, runs unit tests and packages a VSIX on pull requests to `main` and on pushes to `main`. Download the `codex-local-meter-vsix` artifact from a successful run. A manual run with `publish_version` left empty also builds without publishing.
+The workflow runs `npm run package:vsix` to regenerate the icons, compile, lint, run unit tests and package a VSIX. Pull requests to `main`, pushes to `main` and manual runs with an empty `publish_version` build the downloadable `codex-local-meter-vsix` artifact only. Publishing requires a manual run from `main` with the exact version from `package.json`. [Build and publish VSIX workflow](https://github.com/ozyjay/Codex-Local-Meter/actions/workflows/marketplace.yml)
 
-1. Update `package.json` and `package-lock.json` to the next unpublished version and merge both changes into `main`. For a patch release, run `npm version patch --no-git-tag-version` from a branch based on the latest `main`.
-2. In GitHub, open **Actions → Build and publish VSIX → Run workflow**. Select `main` and enter the exact manifest version in `publish_version`.
-3. Check that both the build and publish jobs succeed. The publish job uploads the VSIX from the same run using a short-lived OIDC credential.
-4. Verify the new version on the [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=CrunchyCodes.codex-local-meter). The public listing can take a few minutes to reflect a successful upload.
+#### Prepare the version update
+
+From the repository root on your PR branch, run one version command.
+
+| Release | Command | Example from `0.4.1` |
+| --- | --- | --- |
+| Patch for fixes | `npm version patch --no-git-tag-version` | `0.4.2` |
+| Minor for backwards-compatible features | `npm version minor --no-git-tag-version` | `0.5.0` |
+| Major for breaking changes | `npm version major --no-git-tag-version` | `1.0.0` |
+
+Commit the changes to `package.json` and `package-lock.json`, push the branch, and merge the PR into `main`.
+
+#### Publish and verify
+
+1. In GitHub, open **Actions → Build and publish VSIX → Run workflow**. Select `main` and enter the exact version now in `package.json` as `publish_version`. You can also trigger the same workflow from the repository root with the authenticated GitHub CLI. Replace `0.4.2` with the version you merged.
+
+   ```sh
+   gh workflow run marketplace.yml --ref main -f publish_version=0.4.2
+   ```
+
+2. Check that both the `build` and `publish` jobs succeed. The publish job runs `vsce publish --oidc` on the VSIX from the same run using a short-lived credential.
+3. Verify the new version on the Marketplace listing. The public listing can take a few minutes to reflect a successful upload. [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=CrunchyCodes.codex-local-meter)
 
 ### Trusted Publishing configuration
 
@@ -127,7 +145,7 @@ See [Microsoft's Trusted Publishing guide](https://code.visualstudio.com/api/wor
 
 ### Optional local publishing with Microsoft Entra ID
 
-The PowerShell publishing wrapper is available for manual releases with a Microsoft Entra identity that has publishing permission for `CrunchyCodes`. Run the commands from the repository root.
+The `npm run publish:*` commands publish directly from your machine through the PowerShell wrapper. They are a fallback for maintainers with a Microsoft Entra identity that has publishing permission for `CrunchyCodes`. Run the commands from the repository root.
 
 #### Install the Azure CLI
 
