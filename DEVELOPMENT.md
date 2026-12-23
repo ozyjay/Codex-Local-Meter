@@ -36,7 +36,7 @@ VSCE `4.1.1` still depends on the deprecated Secretlint preset. The override in 
 | `npm run package:vsix` | Builds a local `.vsix` package. | Before manually installing or publishing a package. |
 | `npm run package:patch`, `package:minor`, or `package:major` | Bumps the selected version, then builds a local `.vsix` package. | Preparing a versioned release package. |
 | `npm run publish:vsix` | Packages, publishes, and verifies the current version. | Publishing without a version bump. |
-| `npm run publish:patch`, `publish:minor`, or `publish:major` | Bumps the selected version, packages, publishes, and verifies it. | Marketplace release flow after `vsce` authentication. |
+| `npm run publish:patch`, `publish:minor`, or `publish:major` | Bumps the selected version, packages, publishes, and verifies it. | Marketplace release flow after signing in with Microsoft Entra ID. |
 
 Run the local checks from the repository root.
 
@@ -101,15 +101,23 @@ Use the skip flags only for local iteration. Release packages should run lint an
 
 Publish to the VS Code Marketplace from the repository root.
 
-1. Authenticate `vsce` for the `CrunchyCodes` publisher.
+### Install the Azure CLI
+
+- **macOS** — Install with Homebrew using `brew install azure-cli`. Install Homebrew first if `brew` is unavailable. [Homebrew installation](https://docs.brew.sh/Installation) · [Microsoft's macOS instructions](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-macos)
+- **Windows** — Install with `winget install --exact --id Microsoft.AzureCLI`. Microsoft also provides an MSI installer. [Microsoft's Windows instructions](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-windows)
+- **Linux** — Follow the Azure CLI installation steps for your distribution. [Microsoft's Linux instructions](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-linux)
+
+Open a new terminal after installation and run `az version` to confirm the CLI is available.
+
+### Sign in and publish
+
+1. Sign in with the Microsoft Entra account that has permission to publish for `CrunchyCodes`. The command opens your browser on macOS. [Azure CLI sign-in guide](https://learn.microsoft.com/en-us/cli/azure/authenticate-azure-cli-interactively)
 
    ```powershell
-   npx vsce login CrunchyCodes
+   az login --allow-no-subscriptions
    ```
 
-   For local publishing with a Personal Access Token (PAT), Microsoft's publishing guide specifies **All accessible organizations** and the **Marketplace (Manage)** scope. Paste the token at the login prompt or supply it through `VSCE_PAT` in the publishing shell. Keep credentials out of the repository. [Microsoft's publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)
-
-   Microsoft has scheduled global Azure DevOps PAT retirement for 27 January 2027. For automated publishing, Microsoft's guide describes Microsoft Entra ID with `vsce publish --azure-credential`. That flag belongs to the VSCE command itself. [Azure DevOps retirement notice](https://devblogs.microsoft.com/devops/retirement-of-global-personal-access-tokens-in-azure-devops/) · [Microsoft's publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)
+   If the account belongs to multiple tenants, add `--tenant <tenant-id>` to select the one associated with the publisher.
 
 2. Run the publish wrapper with the right version bump:
 
@@ -119,7 +127,7 @@ Publish to the VS Code Marketplace from the repository root.
 
    Use `publish:minor` or `publish:major` instead when the change warrants it. Use `npm run publish:vsix` to publish without bumping the version.
 
-   The wrapper builds the package, publishes the newest generated `.vsix` and verifies the Marketplace item. You can also query the item directly.
+   The wrapper builds the package, publishes the newest generated `.vsix` with `vsce publish --azure-credential`, and verifies the Marketplace item. It omits any inherited `VSCE_PAT` from the publish command so VSCE uses Entra ID. You can also query the item directly. [Microsoft's publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-from-azure-pipelines-with-microsoft-entra-id)
 
    ```powershell
    npx vsce show CrunchyCodes.codex-local-meter

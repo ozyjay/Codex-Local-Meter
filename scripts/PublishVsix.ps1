@@ -14,8 +14,8 @@ function Show-Usage {
     Write-Host 'Builds a release VSIX using the existing packaging flow, publishes the newest'
     Write-Host 'generated package to the VS Code Marketplace, then verifies the Marketplace item.'
     Write-Host ''
-    Write-Host 'Authentication is handled by vsce. Run `npx vsce login CrunchyCodes` first, or'
-    Write-Host 'set VSCE_PAT in your shell before invoking this script.'
+    Write-Host 'VSCE authenticates with Microsoft Entra ID. For local publishing, run'
+    Write-Host '`az login --allow-no-subscriptions` with an account that can publish for CrunchyCodes.'
 }
 
 function Invoke-CheckedCommand {
@@ -76,7 +76,14 @@ try {
 
     Write-Host ''
     Write-Host "Publishing: $($packagePath.FullName)"
-    Invoke-CheckedCommand npx @('vsce', 'publish', '--packagePath', $packagePath.FullName)
+    # VSCE checks VSCE_PAT before the Entra ID flag, so omit it for the publish command.
+    $previousVscePat = $env:VSCE_PAT
+    try {
+        $env:VSCE_PAT = $null
+        Invoke-CheckedCommand npx @('vsce', 'publish', '--azure-credential', '--packagePath', $packagePath.FullName)
+    } finally {
+        $env:VSCE_PAT = $previousVscePat
+    }
 
     Write-Host ''
     Write-Host 'Verifying published extension...'
