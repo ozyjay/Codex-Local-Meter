@@ -99,19 +99,37 @@ Use the skip flags only for local iteration. Release packages should run lint an
 
 ## Publishing
 
-### GitHub Actions
+GitHub Actions is the standard release path for `CrunchyCodes.codex-local-meter`. Visual Studio Marketplace manages the publisher, its owner roles and the extension listing. The Codex Local Meter project in the `crunchysource` Azure DevOps organisation connects to GitHub for Azure Boards work items. Marketplace releases through GitHub Actions require neither that project nor an Azure CLI sign-in.
 
-The **Build and publish VSIX** workflow runs the packaging checks on pull requests to `main` and on pushes to `main`. Download the `codex-local-meter-vsix` artifact from a successful run. A manual run with the version field empty also builds an artifact.
+### Release with GitHub Actions
 
-In [CrunchyCodes → Trusted Publishing](https://marketplace.visualstudio.com/manage/publishers/crunchycodes), configure the Marketplace policy with GitHub owner `ozyjay`, repository `Codex-Local-Meter`, workflow `marketplace.yml` and environment `marketplace`. This authorises the workflow using GitHub's short-lived OIDC token. [Microsoft's Trusted Publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing)
+The [Build and publish VSIX workflow](https://github.com/ozyjay/Codex-Local-Meter/actions/workflows/marketplace.yml) regenerates the icons, compiles, lints, runs unit tests and packages a VSIX on pull requests to `main` and on pushes to `main`. Download the `codex-local-meter-vsix` artifact from a successful run. A manual run with `publish_version` left empty also builds without publishing.
 
-For a release, update `package.json` and `package-lock.json` to the next unpublished version on `main`. Under **Actions → Build and publish VSIX → Run workflow**, select `main` and enter that exact version in `publish_version`. The publish job uploads the VSIX from the successful build in the same run. Check the [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=CrunchyCodes.codex-local-meter) for the new version.
+1. Update `package.json` and `package-lock.json` to the next unpublished version and merge both changes into `main`. For a patch release, run `npm version patch --no-git-tag-version` from a branch based on the latest `main`.
+2. In GitHub, open **Actions → Build and publish VSIX → Run workflow**. Select `main` and enter the exact manifest version in `publish_version`.
+3. Check that both the build and publish jobs succeed. The publish job uploads the VSIX from the same run using a short-lived OIDC credential.
+4. Verify the new version on the [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=CrunchyCodes.codex-local-meter). The public listing can take a few minutes to reflect a successful upload.
 
-### Local publishing
+### Trusted Publishing configuration
 
-Publish to the VS Code Marketplace from the repository root.
+A Marketplace Owner can maintain this policy in [CrunchyCodes → Trusted Publishing](https://marketplace.visualstudio.com/manage/publishers/crunchycodes/trustedpublishing). The GitHub `marketplace` environment permits deployments from the `main` branch.
 
-### Install the Azure CLI
+| Marketplace field | Value |
+| --- | --- |
+| Policy name | `Codex Local Meter releases` |
+| Provider | GitHub Actions |
+| Repository owner | `ozyjay` |
+| Repository | `Codex-Local-Meter` |
+| Workflow | `marketplace.yml` |
+| Environment | `marketplace` |
+
+See [Microsoft's Trusted Publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing) for setup and recovery.
+
+### Optional local publishing with Microsoft Entra ID
+
+The PowerShell publishing wrapper is available for manual releases with a Microsoft Entra identity that has publishing permission for `CrunchyCodes`. Run the commands from the repository root.
+
+#### Install the Azure CLI
 
 - **macOS** — Install with Homebrew using `brew install azure-cli`. Install Homebrew first if `brew` is unavailable. [Homebrew installation](https://docs.brew.sh/Installation) · [Microsoft's macOS instructions](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-macos)
 - **Windows** — Install with `winget install --exact --id Microsoft.AzureCLI`. Microsoft also provides an MSI installer. [Microsoft's Windows instructions](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli-windows)
@@ -119,7 +137,7 @@ Publish to the VS Code Marketplace from the repository root.
 
 Open a new terminal after installation and run `az version` to confirm the CLI is available.
 
-### Sign in and publish
+#### Sign in and publish
 
 1. Sign in with the Microsoft Entra account that has permission to publish for `CrunchyCodes`. The command opens your browser on macOS. [Azure CLI sign-in guide](https://learn.microsoft.com/en-us/cli/azure/authenticate-azure-cli-interactively)
 
@@ -127,7 +145,7 @@ Open a new terminal after installation and run `az version` to confirm the CLI i
    az login --allow-no-subscriptions
    ```
 
-   If the account belongs to multiple tenants, add `--tenant <tenant-id>` to select the one associated with the publisher.
+   If the account belongs to multiple tenants, use `--tenant <tenant-id>` to select the directory for the Entra identity you use to publish.
 
 2. Run the publish wrapper with the right version bump:
 
