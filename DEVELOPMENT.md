@@ -99,6 +99,16 @@ Use the skip flags only for local iteration. Release packages should run lint an
 
 ## Publishing
 
+### GitHub Actions
+
+The **Build and publish VSIX** workflow runs the packaging checks on pull requests to `main` and on pushes to `main`. Download the `codex-local-meter-vsix` artifact from a successful run. A manual run with the version field empty also builds an artifact.
+
+In [CrunchyCodes → Trusted Publishing](https://marketplace.visualstudio.com/manage/publishers/crunchycodes), configure the Marketplace policy with GitHub owner `ozyjay`, repository `Codex-Local-Meter`, workflow `marketplace.yml` and environment `marketplace`. This authorises the workflow using GitHub's short-lived OIDC token. [Microsoft's Trusted Publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing)
+
+For a release, update `package.json` and `package-lock.json` to the next unpublished version on `main`. Under **Actions → Build and publish VSIX → Run workflow**, select `main` and enter that exact version in `publish_version`. The publish job uploads the VSIX from the successful build in the same run. Check the [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=CrunchyCodes.codex-local-meter) for the new version.
+
+### Local publishing
+
 Publish to the VS Code Marketplace from the repository root.
 
 ### Install the Azure CLI

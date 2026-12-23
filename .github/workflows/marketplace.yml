@@ -1,0 +1,84 @@
+name: Build and publish VSIX
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish_version:
+        description: 'Exact package.json version to publish (leave blank to build only)'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check requested release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_version != ''
+        env:
+          PUBLISH_VERSION: ${{ inputs.publish_version }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Run Marketplace releases from main."
+            exit 1
+          fi
+          node <<'NODE'
+          const { publisher, name, version } = require('./package.json');
+          if (`${publisher}.${name}` !== 'CrunchyCodes.codex-local-meter' ||
+              version !== process.env.PUBLISH_VERSION) {
+            console.error(`Expected CrunchyCodes.codex-local-meter at the requested version; found ${publisher}.${name}@${version}.`);
+            process.exit(1);
+          }
+          NODE
+      - run: npm ci
+      - name: Build, lint, test and package
+        run: npm run package:vsix
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codex-local-meter-vsix
+          path: codex-local-meter-*.vsix
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_version != ''
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: marketplace
+    concurrency:
+      group: vscode-marketplace
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: codex-local-meter-vsix
+          path: release
+      - name: Publish the tested VSIX
+        env:
+          PUBLISH_VERSION: ${{ inputs.publish_version }}
+        run: npx --no-install vsce publish --oidc --packagePath "release/codex-local-meter-${PUBLISH_VERSION}.vsix"
