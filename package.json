@@ -167,6 +167,9 @@
     "typescript": "^5.3.3"
   },
   "overrides": {
+    "@vscode/vsce": {
+      "minimatch@10": "^11.0.22"
+    },
     "mocha": {
       "glob": "^15.0.10",
       "minimatch": "^11.0.22"

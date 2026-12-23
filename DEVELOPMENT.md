@@ -38,17 +38,19 @@ npm test
 
 `npm test` launches a VS Code Electron test instance from the temporary `.test-out/` folder. This keeps the normal `out/` build separate so testing can proceed while VS Code has files in `out/` open. `.test-out/` is generated and ignored by Git. The runner may print harmless VS Code/Electron environment warnings; treat the run as successful when it ends with `passing` and exit code `0`.
 
-The project pins a VSCE pre-release that removes the deprecated Secretlint preset. Check the local version with:
+The project pins VSCE `4.1.2-15` for its patched `minimatch` dependency and updated Secretlint integration. Check the installed version with:
 
 ```powershell
 npx vsce --version
 ```
 
-Once a stable VSCE release includes that change, update to it:
+The npm `latest` tag currently resolves to `4.1.1`, which still declares the deprecated Secretlint preset. The `minimatch@10` override under VSCE in `package.json` keeps that dependency patched if VSCE is downgraded. For routine installs, run `npm install` from the repository root to use the pinned version. If the pin was overwritten, restore it with this command:
 
 ```powershell
-npm install --save-dev @vscode/vsce@latest
+npm install --save-dev --save-exact @vscode/vsce@4.1.2-15
 ```
+
+When switching to a stable release that includes both fixes, verify it with a clean install, `npm audit`, and `npm run package:vsix`.
 
 ## Image Assets
 
