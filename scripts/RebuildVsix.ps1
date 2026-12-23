@@ -13,34 +13,6 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..')
 Push-Location $repoRoot
 
-function Build-IconFont {
-    $iconSource = Join-Path $repoRoot 'images/icon-mono.svg'
-    $iconFont = Join-Path $repoRoot 'images/codex-local-meter.woff'
-    $generatedRoot = Join-Path $repoRoot 'out/icon-font'
-    $generatedSource = Join-Path $generatedRoot 'src'
-    $generatedOutput = Join-Path $generatedRoot 'out'
-
-    if (-not (Test-Path -LiteralPath $iconSource)) {
-        throw "Icon source not found: $iconSource"
-    }
-
-    if (Test-Path -LiteralPath $generatedRoot) {
-        Remove-Item -Recurse -Force -LiteralPath $generatedRoot
-    }
-
-    New-Item -ItemType Directory -Force -Path $generatedSource, $generatedOutput | Out-Null
-    Copy-Item -LiteralPath $iconSource -Destination (Join-Path $generatedSource 'codex-local-meter.svg')
-
-    Invoke-CheckedCommand npx @('svgtofont', '-s', $generatedSource, '-o', $generatedOutput, '-f', 'codex-local-meter')
-
-    $generatedIconFont = Join-Path $generatedOutput 'codex-local-meter.woff'
-    if (-not (Test-Path -LiteralPath $generatedIconFont)) {
-        throw "Icon font generation completed but no WOFF was found: $generatedIconFont"
-    }
-
-    Copy-Item -LiteralPath $generatedIconFont -Destination $iconFont -Force
-}
-
 function Build-MarketplaceIcon {
     $iconSource = Join-Path $repoRoot 'images/icon.svg'
     $iconPng = Join-Path $repoRoot 'images/icon.png'
@@ -182,7 +154,7 @@ try {
     }
 
     Write-Host 'Rebuilding icon font...'
-    Build-IconFont
+    Invoke-CheckedCommand node @((Join-Path $PSScriptRoot 'buildIconFont.mjs'))
     Write-Host ''
 
     Write-Host 'Rebuilding marketplace icon...'

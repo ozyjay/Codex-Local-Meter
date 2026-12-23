@@ -4,7 +4,7 @@ This document is for maintaining, packaging, and publishing Codex Local Meter. T
 
 ## Install
 
-Install dependencies:
+Use Node.js 24 and install dependencies:
 
 ```powershell
 npm install
@@ -38,13 +38,13 @@ npm test
 
 `npm test` launches a VS Code Electron test instance from the temporary `.test-out/` folder. This keeps the normal `out/` build separate so testing can proceed while VS Code has files in `out/` open. `.test-out/` is generated and ignored by Git. The runner may print harmless VS Code/Electron environment warnings; treat the run as successful when it ends with `passing` and exit code `0`.
 
-Keep `@vscode/vsce` current before publishing. Check the local version with:
+The project pins a VSCE pre-release that removes the deprecated Secretlint preset. Check the local version with:
 
 ```powershell
 npx vsce --version
 ```
 
-Update it when the packaging command warns about a newer release:
+Once a stable VSCE release includes that change, update to it:
 
 ```powershell
 npm install --save-dev @vscode/vsce@latest
@@ -58,12 +58,12 @@ The `images/` directory contains both hand-authored source files and generated o
 | --- | --- | --- |
 | `icon-mono.svg` | **Source** — hand-authored | Edit directly. Monochrome filled paths only (no stroke, no colour); font renderers discard those. |
 | `icon.svg` | **Source** — hand-authored | Edit directly. Full-colour version used as the marketplace/extension thumbnail. |
-| `codex-local-meter.woff` | **Generated** from `icon-mono.svg` | Rebuilt automatically by `scripts/RebuildVsix.ps1` via `svgtofont`. Do not hand-edit or commit. |
+| `codex-local-meter.woff` | **Generated** from `icon-mono.svg` | Rebuilt by `scripts/RebuildVsix.ps1` via `scripts/buildIconFont.mjs`. Do not hand-edit or commit. |
 | `icon.png` | **Generated** from `icon.svg` | Rebuilt automatically by `scripts/RebuildVsix.ps1` via `@resvg/resvg-js-cli`. Do not hand-edit or commit. |
 
-The two SVGs serve different purposes. `icon-mono.svg` is the status bar glyph source: it must be plain filled shapes so `svgtofont` can embed it as a font glyph. `icon.svg` is the richer coloured version displayed in the VS Code Marketplace and the Extensions panel.
+The status bar glyph source, `icon-mono.svg`, must use plain filled paths that the font generator can embed. The VS Code Marketplace and the Extensions panel use the coloured `icon.svg`.
 
-Note: `svgtofont` output is non-deterministic. `codex-local-meter.woff` changes on every rebuild even when `icon-mono.svg` has not changed, so generated icon outputs are ignored by git and should be recreated from the SVG sources.
+Git ignores generated icons. Recreate them from the SVG sources when packaging.
 
 ## Packaging
 
@@ -85,7 +85,7 @@ Version-bump packaging scripts:
 
 These scripts query the VS Code Marketplace for the current published version, compute the next version from that value, update `package.json` and `package-lock.json` with `npm version <next-version> --no-git-tag-version`, then run the same compile, lint, unit-test, and package flow. If the local package version already matches the computed next version, the script skips `npm version` and continues packaging. If the Marketplace version cannot be found, the script stops before changing the local version.
 
-The package script checks native command exit codes explicitly. If `npm`, `npx`, `svgtofont`, `resvg`, lint, tests, or `vsce package` fail, the script stops instead of continuing with a stale or partial package.
+The package script checks native command exit codes explicitly and stops if asset generation, compilation, lint, tests or `vsce package` fails.
 
 You can also call the packaging script directly when you need options:
 

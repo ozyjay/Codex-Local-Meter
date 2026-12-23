@@ -1,5 +1,6 @@
 .vscode/**
 .vscode-test/**
+.test-out/**
 .github/**
 scripts/**
 src/**
@@ -10,7 +11,7 @@ node_modules/**
 AGENTS.md
 DEVELOPMENT.md
 .gitignore
-.eslintrc.json
+eslint.config.mjs
 tsconfig.json
 *.vsix
 images/*.svg

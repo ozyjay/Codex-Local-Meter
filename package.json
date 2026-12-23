@@ -139,7 +139,7 @@
     "watch": "tsc -watch -p ./",
     "unit-test": "mocha out/test/suite/usageCalculator.test.js out/test/suite/codexReader.test.js out/test/suite/liveTelemetry.test.js out/test/suite/statusBarText.test.js out/test/suite/statusBarTooltipArt.test.js out/test/suite/statusBarColors.test.js out/test/suite/iconAssets.test.js out/test/suite/refreshScheduler.test.js out/test/suite/runTests.test.js --timeout 10000 --ui tdd",
     "test": "node ./scripts/runIsolatedExtensionTests.js",
-    "lint": "eslint src --ext ts",
+    "lint": "eslint \"src/**/*.ts\"",
     "package:vsix": "pwsh -NoProfile -ExecutionPolicy Bypass -File ./scripts/RebuildVsix.ps1",
     "package:patch": "pwsh -NoProfile -ExecutionPolicy Bypass -File ./scripts/RebuildVsix.ps1 -VersionBump patch",
     "package:minor": "pwsh -NoProfile -ExecutionPolicy Bypass -File ./scripts/RebuildVsix.ps1 -VersionBump minor",
@@ -150,27 +150,32 @@
     "publish:major": "pwsh -NoProfile -ExecutionPolicy Bypass -File ./scripts/PublishVsix.ps1 -VersionBump major"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@resvg/resvg-js-cli": "^2.6.2-beta.1",
     "@types/mocha": "^10.0.6",
     "@types/node": "^20.11.0",
-    "@types/vscode": "^1.85.0",
+    "@types/vscode": "~1.85.0",
     "@typescript-eslint/eslint-plugin": "^8.60.0",
     "@typescript-eslint/parser": "^8.60.0",
     "@vscode/test-electron": "^3.1.0",
-    "@vscode/vsce": "^3.9.2",
-    "eslint": "^8.56.0",
-    "mocha": "^11.3.0",
-    "svgtofont": "^6.5.2",
+    "@vscode/vsce": "4.1.2-15",
+    "eslint": "^10.17.0",
+    "mocha": "^12.0.3",
+    "svg2ttf": "^6.1.0",
+    "svgicons2svgfont": "^15.0.1",
+    "ttf2woff": "^3.0.0",
     "typescript": "^5.3.3"
   },
   "overrides": {
     "mocha": {
-      "serialize-javascript": "7.0.5"
+      "glob": "^15.0.10",
+      "minimatch": "^11.0.22"
+    },
+    "svgicons2svgfont": {
+      "glob": "^15.0.10"
     }
   },
   "allowScripts": {
-    "@vscode/vsce-sign@2.0.9": true,
-    "ttf2woff2@8.0.1": true,
-    "keytar": false
+    "@vscode/vsce-sign@2.1.1": true
   }
 }
