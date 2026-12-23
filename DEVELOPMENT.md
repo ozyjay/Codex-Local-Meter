@@ -10,7 +10,7 @@ Use Node.js 24. From the repository root, install the versions recorded in `pack
 npm ci
 ```
 
-Use `npm install` when updating dependencies and review the resulting lockfile changes. Packaging and publishing require PowerShell Core (`pwsh`).
+Use `npm install` when updating dependencies and review the resulting lockfile changes. The local packaging and publishing scripts require PowerShell Core (`pwsh`). See [Release with GitHub Actions](#release-with-github-actions) for the standard Marketplace release process.
 
 ### VSCE dependencies
 
@@ -33,10 +33,10 @@ VSCE `4.1.1` still depends on the deprecated Secretlint preset. The override in 
 | `npm run unit-test` | Runs the compiled Mocha unit tests for parser, calculator, and status text logic. | For logic-only changes. Run `npm run compile` first if `out/` is stale. |
 | `npm test` | Compiles a temporary `.test-out/` extension, then runs the VS Code extension-host test runner. | When activation, commands, or VS Code APIs are touched. |
 | `npm run vscode:prepublish` | Compiles the extension. | Used by VS Code packaging workflows. |
-| `npm run package:vsix` | Builds a local `.vsix` package. | Before manually installing or publishing a package. |
-| `npm run package:patch`, `package:minor`, or `package:major` | Bumps the selected version, then builds a local `.vsix` package. | Preparing a versioned release package. |
-| `npm run publish:vsix` | Packages, publishes, and verifies the current version. | Publishing without a version bump. |
-| `npm run publish:patch`, `publish:minor`, or `publish:major` | Bumps the selected version, packages, publishes, and verifies it. | Marketplace release flow after signing in with Microsoft Entra ID. |
+| `npm run package:vsix` | Builds a local `.vsix` package. | Building a VSIX locally for installation or testing. |
+| `npm run package:patch`, `package:minor`, or `package:major` | Bumps the selected version, then builds a local `.vsix` package. | Preparing a versioned package locally. |
+| `npm run publish:vsix` | Packages, publishes, and verifies the current version. | Optional local publishing with Microsoft Entra ID and the current manifest version. |
+| `npm run publish:patch`, `publish:minor`, or `publish:major` | Bumps the selected version, packages, publishes, and verifies it. | Optional local publishing with Microsoft Entra ID and a version bump. |
 
 Run the local checks from the repository root.
 
@@ -74,7 +74,7 @@ npm run package:vsix
 
 `package:vsix` calls `scripts/RebuildVsix.ps1`, which regenerates the icons, compiles, runs lint and unit tests, then creates a VSIX in the repository root. Run `npm test` separately for the extension-host suite.
 
-Choose a version-bump command for a release.
+To bump the version and build a VSIX locally in one step, use one of these commands. For a Marketplace release through GitHub Actions, follow the [release instructions](#release-with-github-actions).
 
 | Script | Use when |
 | --- | --- |
